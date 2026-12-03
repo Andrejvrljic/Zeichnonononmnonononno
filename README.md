@@ -2,19 +2,47 @@
 
 Eine kleine Zeichen-App: Du schreibst, was du sehen willst, und ein Bleistift zeichnet es Strich für Strich aufs Papier. Das Ergebnis soll wie eine normale Bleistiftskizze aussehen: ruhige Linien, etwas Schraffur, nichts Übertriebenes.
 
+## Die Website
+
+| Wo | Adresse | Was geht |
+|---|---|---|
+| GitHub Pages | https://andrejvrljic.github.io/zeichnonononmnonononno/ | 17 eingebaute Motive |
+| Cloudflare Pages | `https://skizzenblock.pages.dev` (nach der Einrichtung unten) | eingebaute Motive, mit API-Schlüssel auch **alles**, was man eintippt |
+
+Jeder Push auf GitHub aktualisiert beide Seiten automatisch.
+
+## Cloudflare Pages einrichten (einmalig, ca. 5 Minuten)
+
+1. Bei https://dash.cloudflare.com anmelden (kostenloses Konto reicht).
+2. **Workers & Pages** → **Create** → Reiter **Pages** → **Connect to Git** (Import an existing Git repository).
+3. GitHub verbinden und das Repo **zeichnonononmnonononno** auswählen.
+4. Einstellungen:
+   - **Project name:** `skizzenblock`
+   - **Production branch:** `claude/magical-hawking-w5cu7p`
+   - **Framework preset:** None
+   - **Build command:** `npm ci`
+   - **Build output directory:** `docs`
+5. **Save and Deploy**. Danach ist die Seite unter `https://skizzenblock.pages.dev` erreichbar.
+
+### Damit die Website alles zeichnen kann (optional)
+
+Ohne Schlüssel zeichnet die Cloudflare-Seite die 17 eingebauten Motive. Mit einem Anthropic-API-Schlüssel zeichnet Claude jedes Motiv:
+
+1. Auf https://platform.claude.com einen API-Schlüssel erstellen und dort am besten ein **monatliches Ausgabenlimit** setzen.
+2. In Cloudflare: Projekt **skizzenblock** → **Settings** → **Variables and Secrets** → **Add** → Typ **Secret**, Name `ANTHROPIC_API_KEY`, Wert = dein Schlüssel.
+3. Unter **Deployments** das letzte Deployment neu starten (**Retry deployment**), damit der Schlüssel aktiv wird.
+
+**Kosten:** Jede Zeichnung ist eine Anfrage an Claude Opus 5.5 und kostet ungefähr 10–20 Cent, mit Buntstiften etwas mehr. Bezahlt wird das über deinen API-Schlüssel, auch wenn jemand anderes die Seite benutzt. Pro Besucher sind höchstens 20 Zeichnungen pro Stunde erlaubt (Einstellung `MAX_PRO_STUNDE` in `functions/api/zeichnen.js`). Das Limit ist einfach gehalten: Es gilt je Cloudflare-Server, und Cloudflare kann mehrere davon gleichzeitig laufen lassen. Darum ist das Ausgabenlimit bei Anthropic der eigentliche Schutz.
+
 ## Benutzen
 
-- **`index.html`** im Browser öffnen. Ohne Server und ohne Installation.
-- Oben eintippen, was gezeichnet werden soll, oder eines der Schnell-Motive antippen.
+- Oben eintippen, was gezeichnet werden soll, oder ein Schnell-Motiv antippen.
 - **Stift:** HB (normal), 2B (weicher, dunkler) oder Buntstifte (malt die Flächen aus).
 - **Tempo:** Ruhig, Normal oder Flott. Mit *Sofort fertig* erscheint die Zeichnung sofort.
 - **Neue Version** zeichnet dasselbe Motiv noch einmal anders. **Als Bild speichern** lädt ein PNG mit 2000 × 1500 Pixeln herunter.
-- Deine letzten 12 Zeichnungen stehen unter *Deine Skizzen* (sie werden nur im Browser gespeichert).
+- Die letzten 12 Zeichnungen stehen unter *Deine Skizzen* (nur im eigenen Browser gespeichert).
 
-## Was sie zeichnen kann
-
-- **Mit Claude** (wenn die Seite als Claude-Artifact läuft): Claude zeichnet alles, was du eintippst, etwa „ein Fuchs im Schnee“ oder „Fahrrad vor einer Bäckerei“. Claude plant die Striche, und die App zeichnet sie mit Bleistift-Optik.
-- **Ohne Claude** (die `index.html` direkt im Browser): Die App kennt 17 Motive und kann sie kombinieren: Haus, Baum, Sonne, Wolke, Blume, Katze, Hund, Auto, Berge, Vogel, Fisch, Herz, Boot, Mond, Apfel, Tasse und Stern. Beispiele: „zwei Katzen“, „Haus mit Baum und Sonne“, „Boot“, „Mond und Sterne“.
+Ohne Claude kennt die App: Haus, Baum, Sonne, Wolke, Blume, Katze, Hund, Auto, Berge, Vogel, Fisch, Herz, Boot, Mond, Apfel, Tasse, Stern, auch kombiniert („zwei Katzen“, „Haus mit Baum und Sonne“).
 
 ## So entsteht der Bleistift-Look
 
@@ -23,4 +51,8 @@ Jeder Strich wird geglättet, zittert ganz leicht wie von Hand, wird am Anfang u
 ## Dateien
 
 - `skizzenblock.html` – die App (Quelle; so wird sie auch als Claude-Artifact veröffentlicht)
-- `index.html` – eigenständige Seite, wird mit `./build.sh` aus `skizzenblock.html` erzeugt
+- `docs/` – die fertige Website (`index.html` wird mit `./build.sh` aus `skizzenblock.html` erzeugt)
+- `functions/api/zeichnen.js` – Serverfunktion für Cloudflare, fragt Claude nach der Zeichnung
+- `wrangler.toml` – Cloudflare-Einstellungen
+
+Lokal testen: `npm install`, dann in `.dev.vars` die Zeile `ANTHROPIC_API_KEY=...` eintragen und `npm run dev` starten.

@@ -745,11 +745,30 @@ function parseLine(line) {
   let o; try { o = JSON.parse(line); } catch (e) { return null; }
   if (!o || typeof o !== 'object') return null;
   if (typeof o.title === 'string') return { title: o.title.slice(0, 60) };
+  if (typeof o.fehler === 'string') return { fehler: o.fehler.slice(0, 40) };
   const pts = a => Array.isArray(a) ? a.filter(p => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).slice(0, 60).map(p => [clamp(+p[0], 0, W), clamp(+p[1], 0, H)]) : [];
   const col = typeof o.c === 'string' && hexRgb(o.c) ? o.c : null;
   if (o.s) { const p = pts(o.s); if (!p.length) return null; if (p.length === 1) p.push([p[0][0] + 1, p[0][1]]); const it = { t: 's', p, w: clamp(+o.w || 1, 0.4, 1.6) }; if (col) it.c = col; return it; }
   if (o.h) { const p = pts(o.h); if (p.length < 3) return null; const it = { t: 'h', p, a: Number.isFinite(+o.a) ? +o.a : 45, d: clamp(Number.isFinite(+o.d) ? +o.d : 0.4, 0.1, 1) }; if (col) it.c = col; return it; }
   return null;
+}
+
+// Artifact: Claude direkt über window.claude; eigene Website: Serverfunktion /api/zeichnen
+async function streamDrawing(text, color, opts) {
+  if (sample) return sample(buildPrompt(text, color), opts);
+  let res;
+  try {
+    res = await fetch('api/zeichnen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ motiv: text, bunt: color }), signal: opts.signal });
+  } catch (e) { throw { code: opts.signal.aborted ? 'cancelled' : 'upstream_error' }; }
+  if (!res.ok) { let code = 'upstream_error'; try { code = (await res.json()).code || code; } catch (e) {} throw { code }; }
+  const reader = res.body.getReader(), dec = new TextDecoder(); let all = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      const d = dec.decode(value, { stream: true }); if (d) { all += d; opts.onText({ text: all, delta: d }); }
+    }
+  } catch (e) { throw { code: opts.signal.aborted ? 'cancelled' : 'upstream_error', text: all }; }
+  return { text: all, truncated: false };
 }
 
 /* ---------- Zustand & Leinwände ---------- */
@@ -889,10 +908,15 @@ function drawFromLibrary(text, opts = {}) {
   addItems(scene.items); kick(); return true;
 }
 
-let sample = null, downloads = null, claudeReady = false;
+let sample = null, downloads = null, claudeReady = false, server = false;
 const hasHost = !!(window.claude && typeof window.claude.use === 'function');
+const canAI = () => !!sample || server;
 const claudePromise = (async () => {
-  if (!hasHost) return;
+  if (!hasHost) { // eigene Website: gibt es die Serverfunktion mit API-Schlüssel?
+    if (location.protocol === 'file:') return;
+    try { const r = await fetch('api/zeichnen', { headers: { accept: 'application/json' } }); if (r.ok) server = (await r.json()).aktiv === true; } catch (e) {}
+    return;
+  }
   try { [sample, downloads] = await Promise.all([window.claude.use('sample').catch(() => null), window.claude.use('downloads').catch(() => null)]); } catch (e) {}
 })().finally(() => { claudeReady = true; updateModeNote(); setBusyUI(); });
 
@@ -909,26 +933,28 @@ async function drawWithClaude(text, fresh) {
   startDrawing({ title: text.charAt(0).toUpperCase() + text.slice(1), prompt: text, src: 'claude', seed: randSeed(), save: true });
   S.thinking = true; S.streaming = true; setBusyUI(); kick();
   const ctl = new AbortController(), my = S.run; S.ctl = ctl;
-  let pending = '';
+  let pending = '', serverError = null;
   const handle = line => {
     const r = parseLine(line); if (!r) return;
     if (r.title) { S.title = r.title; setCaption(); return; }
+    if (r.fehler) { serverError = r.fehler; return; }
     S.thinking = false; addItems([r]);
   };
   const eat = delta => { const parts = (pending + delta).split('\n'); pending = parts.pop(); parts.forEach(handle); };
   try {
     const opts = { signal: ctl.signal, modelTier: 'default', onText: ({ delta }) => { if (S.run === my) eat(delta); } };
     if (fresh) opts.cache = false;
-    await sample(buildPrompt(text, S.style === 'bunt'), opts);
+    await streamDrawing(text, S.style === 'bunt', opts);
     if (S.run !== my) return;
     if (pending.trim()) handle(pending);
+    if (serverError) throw { code: serverError };
     if (!S.items.length) toast('Claude hat keine Zeichnung geschickt. Versuch es nochmal.');
   } catch (e) {
     if (S.run !== my) return;
     const code = e && e.code;
     if (code === 'refused') { S.items = []; S.paths = []; S.idx = 0; S.remLen = 0; redrawCommitted(); }
     if (code !== 'cancelled') toast(code === 'rate_limited' && e.reason === 'usage_limit' ? 'Dein Claude-Kontingent ist gerade aufgebraucht. Die Schnell-Motive gehen trotzdem.' : (ERR[code] || 'Das hat nicht geklappt. Versuch es nochmal.'));
-    if (code === 'not_granted' || code === 'sampling_disabled' || code === 'capability_disabled' || code === 'capability_removed' || code === 'not_declared') { sample = null; updateModeNote(); }
+    if (code === 'not_granted' || code === 'sampling_disabled' || code === 'capability_disabled' || code === 'capability_removed' || code === 'not_declared') { sample = null; server = false; updateModeNote(); }
     S.save = S.save && code !== 'refused' && S.items.length > 5;
   } finally {
     if (S.run === my) { S.thinking = false; S.streaming = false; S.ctl = null; setBusyUI(); kick(); }
@@ -947,12 +973,12 @@ function setBusyUI() {
   ui.stop.hidden = !(S.busy && (S.streaming || S.thinking));
   ui.skip.hidden = !S.busy || S.skip;
   ui.again.hidden = S.busy; ui.save.hidden = S.busy || (hasHost && claudeReady && !downloads);
-  ui.again.disabled = !S.prompt || (S.src === 'claude' && !sample);
+  ui.again.disabled = !S.prompt || (S.src === 'claude' && !canAI());
   ui.save.disabled = !S.items.length;
   document.querySelectorAll('input[name=pen]').forEach(r => r.disabled = S.busy);
 }
 function updateModeNote() {
-  $('modeNote').textContent = sample
+  $('modeNote').textContent = canAI()
     ? 'Schreib, was ich zeichnen soll. Claude überlegt sich die Zeichnung, und der Bleistift zeichnet sie Strich für Strich aufs Blatt.'
     : `Schreib, was ich zeichnen soll. Ohne Claude kenne ich: ${KNOWN}.`;
 }
@@ -961,7 +987,7 @@ $('askForm').addEventListener('submit', async e => {
   e.preventDefault();
   const text = ui.what.value.trim(); if (!text) { ui.what.focus(); return; }
   if (!claudeReady) { toast('Einen Moment …'); await claudePromise; toast(''); }
-  if (sample) drawWithClaude(text, false); else drawFromLibrary(text);
+  if (canAI()) drawWithClaude(text, false); else drawFromLibrary(text);
 });
 const CHIPS = ['Haus mit Baum und Sonne', 'Katze', 'Hund', 'Blumen', 'Auto', 'Boot', 'Berge und Wolken', 'Tasse Kaffee', 'Apfel', 'Fisch', 'Mond und Sterne', 'Herz'];
 for (const c of CHIPS) {
@@ -978,7 +1004,7 @@ ui.stop.addEventListener('click', () => {
 ui.skip.addEventListener('click', () => { S.skip = true; setBusyUI(); kick(); });
 ui.again.addEventListener('click', () => {
   if (!S.prompt) return;
-  if (S.src === 'claude' && sample) drawWithClaude(S.prompt, true); else drawFromLibrary(S.prompt);
+  if (S.src === 'claude' && canAI()) drawWithClaude(S.prompt, true); else drawFromLibrary(S.prompt);
 });
 document.querySelectorAll('input[name=pen]').forEach(r => r.addEventListener('change', () => {
   if (!r.checked) return; S.style = r.value; try { localStorage.setItem('skizzenblock-pen', r.value); } catch (e) {}
