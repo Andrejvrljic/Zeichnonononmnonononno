@@ -44,6 +44,7 @@ Ohne Schlüssel zeichnet die Cloudflare-Seite die 17 eingebauten Motive. Mit ein
 ## Benutzen
 
 - Oben eintippen, was gezeichnet werden soll, oder ein Schnell-Motiv antippen.
+- **Stufe:** *Leicht* (nur die wichtigsten Formen, keine Schatten), *Mittel* (wie bisher) oder *Schwer* (mehr Details, Strukturen wie Fell, Rinde oder Ziegel, mehr Schatten, ruhigere Hand). Gilt für die eingebauten Motive und für Claude.
 - **Stift:** HB (normal), 2B (weicher, dunkler) oder Buntstifte (malt die Flächen aus).
 - **Tempo:** Ruhig, Normal oder Flott. Mit *Sofort fertig* erscheint die Zeichnung sofort.
 - **Neue Version** zeichnet dasselbe Motiv noch einmal anders. **Als Bild speichern** lädt ein PNG mit 2000 × 1500 Pixeln herunter.

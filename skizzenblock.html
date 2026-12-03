@@ -103,6 +103,14 @@ body{background:var(--desk);color:var(--ink);font-family:var(--font-ui);font-siz
 
   <div class="controls">
     <div class="groups">
+      <div class="seg" role="radiogroup" aria-labelledby="lvName">
+        <span class="name" id="lvName">Stufe</span>
+        <span class="opts">
+          <input type="radio" name="lv" id="lv1" value="leicht"><label for="lv1" title="nur die wichtigsten Formen, ohne Schatten">Leicht</label>
+          <input type="radio" name="lv" id="lv2" value="mittel" checked><label for="lv2">Mittel</label>
+          <input type="radio" name="lv" id="lv3" value="schwer"><label for="lv3" title="mehr Details, Struktur und Schatten">Schwer</label>
+        </span>
+      </div>
       <div class="seg" role="radiogroup" aria-labelledby="penName">
         <span class="name" id="penName">Stift</span>
         <span class="opts">
@@ -361,25 +369,27 @@ function hatchLines(poly, a, d, colored, rnd) {
 }
 
 /* ---------- Motive → Pfade ---------- */
-function itemPaths(it, idx, seed, style) {
-  const rnd = rng(seed + idx * 7919 + 13), pen = PENS[style] || PENS.HB, color = style === 'bunt', out = [];
+const LEVELS = { leicht: { n: 1, label: 'Leicht', wob: 1.2 }, mittel: { n: 2, label: 'Mittel', wob: 1 }, schwer: { n: 3, label: 'Schwer', wob: 0.8 } };
+const lvOf = l => LEVELS[l] || LEVELS.mittel;
+function itemPaths(it, idx, seed, style, level) {
+  const rnd = rng(seed + idx * 7919 + 13), pen = PENS[style] || PENS.HB, color = style === 'bunt', out = [], wf = lvOf(level).wob;
   if (it.t === 's') {
     let rgb = pen.rgb, lo = 0.58, hi = 1, alpha = pen.a, w = pen.w * (it.w || 1);
     const c = color && it.c ? hexRgb(it.c) : null;
     if (c) { rgb = c; lo = 0.35; hi = 0.95; alpha = 0.85; w = Math.max(w, 2.2); }
-    out.push(makePath(it.p, { w, alpha, rgb, lo, hi, wob: 0.9, kind: 's', item: idx }, rnd));
+    out.push(makePath(it.p, { w, alpha, rgb, lo, hi, wob: 0.9 * wf, kind: 's', item: idx }, rnd));
   } else if (it.t === 'h') {
     const c = it.c ? hexRgb(it.c) : null;
     if (c && !color) return out;
     for (const ln of hatchLines(it.p, it.a ?? 45, it.d ?? 0.4, !!c, rnd)) {
       out.push(makePath(ln, c
-        ? { w: 2.5, alpha: 0.6, rgb: c, lo: 0.25, hi: 0.95, wob: 0.35, kind: 'h', item: idx }
-        : { w: pen.w * 0.62, alpha: 0.38 + 0.35 * (it.d ?? 0.4), rgb: pen.rgb, lo: 0.45, hi: 1, wob: 0.4, kind: 'h', item: idx }, rnd));
+        ? { w: 2.5, alpha: 0.6, rgb: c, lo: 0.25, hi: 0.95, wob: 0.35 * wf, kind: 'h', item: idx }
+        : { w: pen.w * 0.62, alpha: 0.38 + 0.35 * (it.d ?? 0.4), rgb: pen.rgb, lo: 0.45, hi: 1, wob: 0.4 * wf, kind: 'h', item: idx }, rnd));
     }
   }
   return out;
 }
-const buildPaths = (items, seed, style) => items.flatMap((it, i) => itemPaths(it, i, seed, style));
+const buildPaths = (items, seed, style, level) => items.flatMap((it, i) => itemPaths(it, i, seed, style, level));
 
 /* ---------- Bibliothek: Motive ohne Claude ---------- */
 function ell(cx, cy, rx, ry, o = {}) {
@@ -402,6 +412,7 @@ function scallop(cx, cy, rx, ry, nb, bh, a0) {
 const lerp = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
 const rev = a => a.slice().reverse();
 
+// Stufen: lv 1 = immer, lv 2 = ab Mittel, lv 3 = nur bei Schwer. Graue Schraffur erst ab Mittel.
 const MOTIFS = {
   haus: { w: 240, h: 300, kind: 'land', f(m) {
     const { S, H, j, rnd } = m, w = 100 + j(8), h = 135 + j(10), rh = 95 + j(12), ov = 14 + j(4);
@@ -411,15 +422,26 @@ const MOTIFS = {
     const chim = [[x1, ry(x1)], [x1, top], [x2, top], [x2, ry(x2)]]; S(chim);
     const dx = -w * 0.42 + j(5), dw = 24, dh = 82 + j(5);
     const door = [[dx - dw, 0], [dx - dw, -dh], [dx + dw, -dh], [dx + dw, 0]]; S(door);
-    S(ell(dx + dw - 9, -dh / 2, 2.6, 2.6), { w: 0.8 });
+    S(ell(dx + dw - 9, -dh / 2, 2.6, 2.6), { w: 0.8, lv: 2 });
     const wx = w * 0.42 + j(4), wy = -h * 0.55 + j(4), ww = 27, wh = 24;
     const win = [[wx - ww, wy - wh], [wx + ww, wy - wh], [wx + ww, wy + wh], [wx - ww, wy + wh], [wx - ww, wy - wh]]; S(win);
-    S([[wx, wy - wh], [wx, wy + wh]], { w: 0.75 }); S([[wx - ww, wy], [wx + ww, wy]], { w: 0.75 });
-    const gw = ell(0, -h - rh * 0.36, 13, 13, { a0: rnd() * 6 }); S(gw, { w: 0.9 });
-    if (rnd() < 0.65) { const sx = (x1 + x2) / 2, st = top - 10; S([[sx, st], [sx - 8, st - 14], [sx + 4, st - 28], [sx - 6, st - 42], [sx + 5, st - 56]], { w: 0.65 }); }
-    H([roof, gw], { a: 62, d: 0.32 });
+    S([[wx, wy - wh], [wx, wy + wh]], { w: 0.75, lv: 2 }); S([[wx - ww, wy], [wx + ww, wy]], { w: 0.75, lv: 2 });
+    const gw = ell(0, -h - rh * 0.36, 13, 13, { a0: rnd() * 6 }); S(gw, { w: 0.9, lv: 2 });
+    const smoke = rnd() < 0.65, sx = (x1 + x2) / 2, st = top - 10;
+    if (smoke) S([[sx, st], [sx - 8, st - 14], [sx + 4, st - 28], [sx - 6, st - 42], [sx + 5, st - 56]], { w: 0.65, lv: 2 });
+    // Schwer: Dachlatten, Fensterbank, Türfüllung, Ziegel
+    for (const t of [0.1, 0.75]) { const y = -h - rh * t, xr = (w + ov) * (1 - t) - 5; S([[-xr, y], [xr, y]], { w: 0.5, lv: 3 }); }
+    S([[wx - ww - 6, wy + wh + 4], [wx + ww + 6, wy + wh + 4]], { w: 0.75, lv: 3 });
+    S([[dx - 14, -dh + 12], [dx + 14, -dh + 12], [dx + 14, -dh / 2 - 6], [dx - 14, -dh / 2 - 6], [dx - 14, -dh + 12]], { w: 0.55, lv: 3 });
+    for (const [bx, by] of [[-w * 0.8, -h * 0.82], [-w * 0.12, -h * 0.86], [w * 0.15, -h * 0.3], [w * 0.75, -h * 0.18], [-w * 0.82, -h * 0.25]]) {
+      S([[bx - 9, by], [bx + 9, by]], { w: 0.45, lv: 3 }); S([[bx - 2, by + 7], [bx + 15, by + 7]], { w: 0.45, lv: 3 });
+    }
+    const roofA = m.n > 1 ? [roof, gw] : roof; // Giebelfenster gibt es erst ab Mittel
+    H(roofA, { a: 62, d: 0.32 });
+    H([[-w, -h], [w, -h], [w, -h + 9], [-w, -h + 9]], { a: 15, d: 0.35, lv: 3 });
+    H(chim, { a: 70, d: 0.3, lv: 3 });
     H([walls, door, win], { c: '#ead9b4', d: 0.45, a: 12 });
-    H([roof, gw], { c: '#b4553e', d: 0.75, a: 28 }); H(chim, { c: '#b4553e', d: 0.75, a: 80 });
+    H(roofA, { c: '#b4553e', d: 0.75, a: 28 }); H(chim, { c: '#b4553e', d: 0.75, a: 80 });
     H(door, { c: '#8a6240', d: 0.75, a: 82 }); H(win, { c: '#a9cde0', d: 0.55, a: 45 });
   } },
   baum: { w: 185, h: 245, kind: 'land', f(m) {
@@ -427,8 +449,17 @@ const MOTIFS = {
     const crown = scallop(0, cy, rx, ry, 8 + Math.floor(rnd() * 3), 12 + j(3), rnd() * 6);
     S([[-16, 0], [-13, -40], [-11, b]]); S([[16, 0], [13, -40], [11, b]]);
     S(crown, { w: 1.05 });
-    S([[-1, b - 2], [-6, b - 24], [-26, b - 44]], { w: 0.75 }); S([[-5, b - 20], [16, b - 40]], { w: 0.7 });
-    S([[-30, 0], [-27, -9]], { w: 0.6 }); S([[-25, 0], [-20, -12]], { w: 0.6 }); S([[24, 0], [27, -10]], { w: 0.6 });
+    S([[-1, b - 2], [-6, b - 24], [-26, b - 44]], { w: 0.75, lv: 2 }); S([[-5, b - 20], [16, b - 40]], { w: 0.7, lv: 2 });
+    S([[-30, 0], [-27, -9]], { w: 0.6, lv: 2 }); S([[-25, 0], [-20, -12]], { w: 0.6, lv: 2 }); S([[24, 0], [27, -10]], { w: 0.6, lv: 2 });
+    // Schwer: Rinde, Blätter, Schatten in der Krone
+    S([[-6, -6], [-4, -28], [-7, -50]], { w: 0.45, lv: 3 }); S([[5, -18], [7, -44], [4, -64]], { w: 0.45, lv: 3 });
+    S([[-2, -60], [1, -72]], { w: 0.45, lv: 3 });
+    for (let k = 0; k < 8; k++) {
+      const a = rnd() * TAU, rr = 0.25 + rnd() * 0.5, px = Math.cos(a) * rx * rr, py = cy - 10 + Math.sin(a) * ry * rr * 0.8;
+      S([[px - 6, py + 2], [px - 1, py - 3], [px + 5, py + 1]], { w: 0.45, lv: 3 });
+    }
+    const shade = ell(0, cy, rx * 0.92, ry * 0.92, { a0: -0.4, a1: 1.9 }).concat(ell(16, cy - 12, rx * 0.8, ry * 0.8, { a0: 1.9, a1: -0.4 }));
+    H(shade, { a: 50, d: 0.3, lv: 3 });
     const trunk = [[-16, 0], [-11, b], [11, b], [16, 0]];
     H(trunk, { a: 75, d: 0.45 });
     H(crown, { c: '#6e9a4e', d: 0.7, a: 40 }); H(trunk, { c: '#7d5a3c', d: 0.8, a: 80 });
@@ -437,25 +468,31 @@ const MOTIFS = {
     const { S, H, j, rnd } = m, r = 40 + j(4), c = ell(0, 0, r, r, { a0: rnd() * 6 }); S(c, { w: 1.05 });
     const n = 10 + Math.floor(rnd() * 3), off = rnd();
     for (let i = 0; i < n; i++) { const a = (i + off) / n * TAU, r1 = r + 9, r2 = r + (i % 2 ? 22 : 30) + j(3); S([[Math.cos(a) * r1, Math.sin(a) * r1], [Math.cos(a) * r2, Math.sin(a) * r2]], { w: 0.85 }); }
+    S(ell(0, 0, r * 0.68, r * 0.68, { a0: 3.5, a1: 4.6 }), { w: 0.5, lv: 3 });
     H(c, { c: '#f0c24a', d: 0.8, a: 30 });
   } },
   wolke: { w: 200, h: 100, kind: 'sky', anchor: 'center', sky: 0.85, f(m) {
     const { S, H, j, rnd } = m;
     const pts = scallop(0, -8, 88 + j(6), 40 + j(4), 7 + Math.floor(rnd() * 2), 12, rnd() * 6).map(p => [p[0], Math.min(p[1], 22)]);
-    S(pts); H(pts, { c: '#c4d2de', d: 0.45, a: 15 });
+    S(pts);
+    S([[-40, 14], [-30, 6], [-18, 10]], { w: 0.45, lv: 3 }); S([[14, 12], [26, 4], [38, 9]], { w: 0.45, lv: 3 });
+    H([[-48, 21], [48, 21], [44, 12], [-44, 12]], { a: 10, d: 0.25, lv: 3 });
+    H(pts, { c: '#c4d2de', d: 0.45, a: 15 });
   } },
   blume: { w: 95, h: 165, kind: 'land', f(m) {
     const { S, H, j, rnd } = m, cy = -128 + j(6), cx = j(4), rc = 11, np = 6 + Math.floor(rnd() * 2);
     S([[0, 0], [3 + j(2), -40], [-3 + j(2), -80], [cx, cy + rc]]);
     const l1 = [[2, -40], [14, -56], [36, -60], [20, -44], [2, -40]], l2 = [[-1, -70], [-14, -86], [-34, -88], [-20, -72], [-1, -70]];
-    S(l1, { w: 0.85 }); S([[3, -41], [26, -54]], { w: 0.55 }); S(l2, { w: 0.85 });
+    S(l1, { w: 0.85 }); S([[3, -41], [26, -54]], { w: 0.55, lv: 2 }); S(l2, { w: 0.85 }); S([[-2, -71], [-26, -84]], { w: 0.5, lv: 3 });
     const center = ell(cx, cy, rc, rc, { a0: rnd() * 6 }); S(center);
     const P = (ang, r) => [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r], petals = [];
     for (let i = 0; i < np; i++) {
       const a = Math.PI / 2 + (i + 0.5) / np * TAU, L = 24 + j(3), sp = Math.PI / np * 0.85;
       const pet = [P(a - sp, rc + 1), P(a - sp * 0.9, rc + L * 0.55), P(a - sp * 0.35, rc + L * 0.95), P(a, rc + L), P(a + sp * 0.35, rc + L * 0.95), P(a + sp * 0.9, rc + L * 0.55), P(a + sp, rc + 1)];
       S(pet, { w: 0.9 }); petals.push(pet);
+      S([P(a, rc + 5), P(a, rc + L * 0.72)], { w: 0.4, lv: 3 });
     }
+    for (const [ox, oy] of [[-4, -3], [4, 2], [-2, 5]]) S(ell(cx + ox, cy + oy, 1.4, 1.4), { w: 0.5, lv: 3 });
     H(center, { a: 45, d: 0.5 });
     const pc = m.pick(['#e07b8d', '#e3a03c', '#9c80c6', '#e38a5f']);
     petals.forEach(p => H(p, { c: pc, d: 0.7, a: rnd() * 180 }));
@@ -467,14 +504,20 @@ const MOTIFS = {
     S(body, { w: 1.1 });
     const head = ell(0, -150, 46, 40, { a0: rnd() * 6 }); S(head, { w: 1.1 });
     const eL = [[-40, -168], [-37, -208 + j(4)], [-14, -186]], eR = [[14, -186], [37, -208 + j(4)], [40, -168]];
-    S(eL); S(eR); S([[-34, -176], [-33, -196], [-22, -186]], { w: 0.55 }); S([[22, -186], [33, -196], [34, -176]], { w: 0.55 });
+    S(eL); S(eR); S([[-34, -176], [-33, -196], [-22, -186]], { w: 0.55, lv: 2 }); S([[22, -186], [33, -196], [34, -176]], { w: 0.55, lv: 2 });
     const yl = ell(-17, -155, 7, 8.5, { a0: rnd() * 6 }), yr = ell(17, -155, 7, 8.5, { a0: rnd() * 6 });
     S(yl, { w: 0.85 }); S(yr, { w: 0.85 }); S([[-17, -161], [-17, -149]], { w: 1.3 }); S([[17, -161], [17, -149]], { w: 1.3 });
     S([[-6, -139], [6, -139], [0, -132], [-6, -139]], { w: 0.9 });
     S([[0, -132], [-3, -126], [-9, -125]], { w: 0.75 }); S([[0, -132], [3, -126], [9, -125]], { w: 0.75 });
-    for (const s of [-1, 1]) { S([[s * 14, -135], [s * 50, -141]], { w: 0.55 }); S([[s * 14, -131], [s * 52, -130]], { w: 0.55 }); S([[s * 14, -127], [s * 46, -119]], { w: 0.55 }); }
+    for (const s of [-1, 1]) { S([[s * 14, -135], [s * 50, -141]], { w: 0.55, lv: 2 }); S([[s * 14, -131], [s * 52, -130]], { w: 0.55, lv: 2 }); S([[s * 14, -127], [s * 46, -119]], { w: 0.55, lv: 2 }); }
     S([[-14, 2], [-12, -50]], { w: 0.9 }); S([[14, 2], [12, -50]], { w: 0.9 });
     const tail = [[50, -4], [80, -8], [96, -36], [90, -74], [82, -76], [86, -40], [72, -18], [52, -14]]; S(tail);
+    // Schwer: Fell, Zehen, Streifen
+    S([[-8, -102], [-4, -94], [0, -102]], { w: 0.45, lv: 3 }); S([[0, -98], [4, -90], [8, -98]], { w: 0.45, lv: 3 });
+    for (const x of [-21, -7, 7, 21]) S([[x, 1], [x, -5]], { w: 0.45, lv: 3 });
+    for (const [a, b] of [[[-6, -186], [-4, -176]], [[0, -189], [0, -178]], [[6, -186], [4, -176]]]) S([a, b], { w: 0.5, lv: 3 });
+    for (const [a, b] of [[[78, -11], [80, -19]], [[92, -30], [86, -34]], [[95, -55], [87, -55]]]) S([a, b], { w: 0.5, lv: 3 });
+    H([[-34, -176], [-33, -196], [-22, -186]], { a: 80, d: 0.4, lv: 3 }); H([[22, -186], [33, -196], [34, -176]], { a: 100, d: 0.4, lv: 3 });
     const bodyC = body.concat([[-22, -110]]);
     H(bodyC, { c: '#d9a064', d: 0.7, a: 70 }); H([head, yl, yr], { c: '#d9a064', d: 0.7, a: 30 });
     H(eL, { c: '#d9a064', d: 0.7 }); H(eR, { c: '#d9a064', d: 0.7 }); H(tail, { c: '#c48a4e', d: 0.75, a: 60 });
@@ -489,16 +532,23 @@ const MOTIFS = {
     const eR = eL.map(p => [-p[0], p[1]]);
     S(eL); S(eR);
     const nose = ell(0, -121, 8, 5.5); S(nose, { w: 0.9 }); H(nose, { a: 20, d: 1 });
-    S([[0, -115], [0, -108]], { w: 0.8 }); S([[-8, -108], [0, -106], [8, -108]], { w: 0.75 });
+    S([[0, -115], [0, -108]], { w: 0.8 }); S([[-8, -108], [0, -106], [8, -108]], { w: 0.75, lv: 2 });
     const yl = ell(-15, -160, 4.5, 5), yr = ell(15, -160, 4.5, 5); S(yl, { w: 0.9 }); S(yr, { w: 0.9 }); H(yl, { a: 45, d: 1 }); H(yr, { a: 45, d: 1 });
     const body = [[-24, -103], [-44, -82], [-58, -45], [-60, -14], [-46, 0], [46, 0], [60, -14], [58, -45], [44, -82], [24, -103]];
     S(body, { w: 1.1 });
-    S([[-28, -100], [0, -94], [28, -100]], { w: 0.9 }); S(ell(0, -89, 4, 4), { w: 0.7 });
+    S([[-28, -100], [0, -94], [28, -100]], { w: 0.9, lv: 2 }); S(ell(0, -89, 4, 4), { w: 0.7, lv: 2 });
     S([[-16, 0], [-14, -52]], { w: 0.9 }); S([[16, 0], [14, -52]], { w: 0.9 });
     S([[54, -10], [76, -24], [90, -46], [96, -62]], { w: 1 });
+    // Schwer: Ohrfalten, Brauen, Fell, Zehen
+    S([[-40, -162], [-51, -142], [-49, -120]], { w: 0.45, lv: 3 }); S([[40, -162], [51, -142], [49, -120]], { w: 0.45, lv: 3 });
+    S([[-21, -170], [-10, -172]], { w: 0.55, lv: 3 }); S([[10, -172], [21, -170]], { w: 0.55, lv: 3 });
+    S([[-10, -80], [-6, -70], [-2, -80]], { w: 0.45, lv: 3 }); S([[4, -76], [8, -66], [12, -76]], { w: 0.45, lv: 3 });
+    for (const x of [-24, -8, 8, 24]) S([[x, 1], [x, -6]], { w: 0.45, lv: 3 });
+    S(ell(-3, -123, 2, 1.2), { w: 0.4, lv: 3 });
     H(body.concat([body[0]]), { c: '#b98b5c', d: 0.7, a: 70 }); H([head.concat(rev(muzzle)), yl, yr, nose], { c: '#c99c6c', d: 0.65, a: 25 });
     H(eL, { c: '#7a573a', d: 0.8, a: 80 }); H(eR, { c: '#7a573a', d: 0.8, a: 100 });
     H([[44, -82], [58, -45], [60, -14], [46, 0], [34, 0], [38, -45]], { a: 120, d: 0.3 });
+    H(eL, { a: 80, d: 0.3, lv: 3 }); H(eR, { a: 100, d: 0.3, lv: 3 });
   } },
   auto: { w: 270, h: 125, kind: 'land', f(m) {
     const { S, H, j, rnd } = m, wy = -24, r = 23, w1 = -76, w2 = 78, top = -112 + j(4);
@@ -507,12 +557,18 @@ const MOTIFS = {
     const ar1 = ell(w1, wy, 30, 30, { a0: Math.PI + 0.1, a1: TAU - 0.1 }), ar2 = ell(w2, wy, 30, 30, { a0: Math.PI + 0.1, a1: TAU - 0.1 });
     S(ar1); S([[-46, -28], [48, -28]]); S(ar2);
     const wh1 = ell(w1, wy, r, r, { a0: rnd() * 6 }), wh2 = ell(w2, wy, r, r, { a0: rnd() * 6 });
-    S(wh1); S(ell(w1, wy, 8, 8), { w: 0.8 }); S(wh2); S(ell(w2, wy, 8, 8), { w: 0.8 });
+    S(wh1); S(ell(w1, wy, 8, 8), { w: 0.8, lv: 2 }); S(wh2); S(ell(w2, wy, 8, 8), { w: 0.8, lv: 2 });
     const wl = [[-56, -76], [-36, top + 8], [-6, top + 8], [-6, -76], [-56, -76]], wr = [[2, top + 8], [40, top + 8], [62, -76], [2, -76], [2, top + 8]];
     S(wl, { w: 0.9 }); S(wr, { w: 0.9 });
-    S([[-2, -72], [-2, -32]], { w: 0.8 }); S([[8, -62], [20, -62]], { w: 0.8 });
-    S(ell(124, -51, 5, 6), { w: 0.8 }); S([[-129, -58], [-121, -58]], { w: 0.9 });
+    S([[-2, -72], [-2, -32]], { w: 0.8, lv: 2 }); S([[8, -62], [20, -62]], { w: 0.8, lv: 2 });
+    S(ell(124, -51, 5, 6), { w: 0.8, lv: 2 }); S([[-129, -58], [-121, -58]], { w: 0.9, lv: 2 });
+    // Schwer: Stoßstangen, Spiegel, Spiegelungen, Speichen
+    S([[116, -36], [133, -36]], { w: 0.6, lv: 3 }); S([[-131, -38], [-114, -38]], { w: 0.6, lv: 3 });
+    S([[64, -78], [70, -86], [77, -82]], { w: 0.6, lv: 3 });
+    S([[-44, -84], [-36, -96]], { w: 0.4, lv: 3 }); S([[14, -82], [24, -98]], { w: 0.4, lv: 3 }); S([[20, -82], [28, -94]], { w: 0.4, lv: 3 });
+    for (const cx of [w1, w2]) for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; S([[cx + Math.cos(a) * 9, wy + Math.sin(a) * 9], [cx + Math.cos(a) * 19, wy + Math.sin(a) * 19]], { w: 0.4, lv: 3 }); }
     H(wh1, { a: 45, d: 0.6 }); H(wh2, { a: 45, d: 0.6 });
+    H([[-44, -32], [46, -32], [46, -44], [-44, -44]], { a: 10, d: 0.22, lv: 3 }); H([[-46, -1], [48, -1], [46, -9], [-44, -9]], { a: 0, d: 0.3, lv: 3 });
     const poly = body.concat(rev(ar2), [[-46, -28]], rev(ar1));
     H([poly, wl, wr], { c: m.pick(['#c4473a', '#3f6ea6', '#4f8a5b']), d: 0.75, a: 18 });
     H(wl, { c: '#b4d1e0', d: 0.5, a: 60 }); H(wr, { c: '#b4d1e0', d: 0.5, a: 60 });
@@ -524,9 +580,14 @@ const MOTIFS = {
     const pk = ridge[3], a = lerp(pk, ridge[2], 0.42), b = lerp(pk, ridge[4], 0.42), snow = [a];
     for (let i = 1; i < 5; i++) { const p = lerp(a, b, i / 5); snow.push([p[0], p[1] + (i % 2 ? 12 : -2)]); }
     snow.push(b); S(snow, { w: 0.8 });
+    // Schwer: Felsrisse und kleine Tannen am Fuß
+    S([[-150, -96], [-141, -76], [-147, -56]], { w: 0.45, lv: 3 }); S([[30, -96], [42, -74], [38, -54]], { w: 0.45, lv: 3 });
+    S([[140, -96], [151, -74], [146, -52]], { w: 0.45, lv: 3 }); S([[-60, -120], [-52, -98]], { w: 0.45, lv: 3 });
+    for (const x of [-200, -178, 190]) { S([[x - 9, -2], [x, -30], [x + 9, -2], [x - 9, -2]], { w: 0.6, lv: 3 }); }
     const R = ridge[4];
     H([b, R, [R[0] - 22, R[1] * 0.45], [pk[0] + 14, pk[1] * 0.5]], { a: 62, d: 0.35 });
     H([ridge[5], ridge[6], [ridge[5][0] + 18, -30]], { a: 62, d: 0.3 });
+    H([ridge[1], ridge[2], [ridge[1][0] + 30, -40]], { a: 62, d: 0.25, lv: 3 });
     H([ridge, [pk].concat(snow)], { c: '#8d9aa6', d: 0.6, a: 20 });
   } },
   vogel: { w: 60, h: 30, kind: 'sky', anchor: 'center', sky: 1, f(m) {
@@ -539,10 +600,12 @@ const MOTIFS = {
     S(body, { w: 1.1 }); S(tail);
     const fin = [[-12, -44], [4, -64], [34, -40]].map(Y); S(fin, { w: 0.9 });
     const eye = ell(58, -70, 7, 7); S(eye, { w: 0.9 }); const pu = ell(60, -70, 2.6, 2.6); S(pu, { w: 0.8 }); H(pu, { d: 1 });
-    S([[34, -28], [27, 0], [34, 28]].map(Y), { w: 0.85 });
-    for (const [x, y] of [[-30, -14], [-30, 14], [-8, -24], [-8, 0], [-8, 24], [14, -12], [14, 12]]) S([[x + 4, y - 8], [x - 2, y], [x + 4, y + 8]].map(Y), { w: 0.55 });
+    S([[34, -28], [27, 0], [34, 28]].map(Y), { w: 0.85, lv: 2 });
+    for (const [x, y] of [[-30, -14], [-30, 14], [-8, -24], [-8, 0], [-8, 24], [14, -12], [14, 12]]) S([[x + 4, y - 8], [x - 2, y], [x + 4, y + 8]].map(Y), { w: 0.55, lv: 2 });
+    for (const [x, y] of [[-48, 0], [-50, -20], [-50, 20], [8, -36], [8, 36]]) S([[x + 4, y - 7], [x - 2, y], [x + 4, y + 7]].map(Y), { w: 0.5, lv: 3 });
     S([[90, 2], [80, 5]].map(Y), { w: 0.8 });
-    S(ell(106, -104, 5, 5), { w: 0.6 }); S(ell(116, -126, 3.5, 3.5), { w: 0.55 });
+    S(ell(106, -104, 5, 5), { w: 0.6, lv: 2 }); S(ell(116, -126, 3.5, 3.5), { w: 0.55, lv: 2 });
+    for (const [a, b] of [[[-74, -2], [-96, -24]], [[-76, 0], [-94, 0]], [[-74, 2], [-96, 24]], [[0, -48], [6, -58]], [[14, -46], [16, -55]]]) S([a, b].map(Y), { w: 0.4, lv: 3 });
     H([body, eye], { c: '#e5994a', d: 0.7, a: 15 }); H(tail, { c: '#d9873a', d: 0.75, a: 80 }); H(fin, { c: '#d9873a', d: 0.7 });
     H([[-40, 24], [8, 32], [52, 22], [80, 10], [80, 16], [52, 34], [8, 46], [-40, 36]].map(Y), { a: 30, d: 0.3 });
   } },
@@ -550,23 +613,29 @@ const MOTIFS = {
     const pts = [];
     for (let i = 0; i <= 56; i++) { const t = i / 56 * TAU, x = 16 * Math.sin(t) ** 3, y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); pts.push([x * 4.6, (y - 17) * 4.6]); }
     pts[56] = pts[0].slice(); m.S(pts, { w: 1.15 });
+    m.S([[-46, -104], [-56, -90], [-54, -74]], { w: 0.5, lv: 3 });
     m.H(pts, { c: '#d24d57', d: 0.8, a: 35 });
     m.H([[30, -96], [56, -112], [66, -88], [52, -60], [30, -38], [34, -70]], { a: 60, d: 0.3 });
   } },
   boot: { w: 240, h: 230, kind: 'water', f(m) {
     const { S, H, j } = m;
     const hull = [[-112, -42], [112, -42], [82, 0], [-86, 0], [-112, -42]]; S(hull, { w: 1.15 });
-    for (const x of [-40, 0, 40]) S(ell(x, -21, 5, 5), { w: 0.7 });
+    for (const x of [-40, 0, 40]) S(ell(x, -21, 5, 5), { w: 0.7, lv: 2 });
     S([[0, -42], [0, -205 + j(4)]], { w: 1.05 });
     const s1 = [[7, -196], [92, -52], [7, -52], [7, -196]], s2 = [[-7, -180], [-7, -52], [-72, -52], [-7, -180]];
     S(s1); S(s2);
-    const flag = [[0, -205], [24, -198], [0, -190]]; S(flag, { w: 0.9 });
+    const flag = [[0, -205], [24, -198], [0, -190]]; S(flag, { w: 0.9, lv: 2 });
+    // Schwer: Planken, Tau, Segelnähte
+    S([[-102, -30], [101, -30]], { w: 0.45, lv: 3 }); S([[-90, -10], [87, -10]], { w: 0.45, lv: 3 });
+    S([[0, -198], [-106, -44]], { w: 0.4, lv: 3 });
+    S([[9, -120], [49, -120]], { w: 0.4, lv: 3 }); S([[9, -86], [70, -86]], { w: 0.4, lv: 3 });
     H(s2, { a: 72, d: 0.22 }); H([[-112, -42], [112, -42], [100, -26], [-102, -26]], { a: 30, d: 0.25 });
-    H(hull, { c: '#8b5c3d', d: 0.8, a: 12 }); H(flag, { c: '#c64b3d', d: 0.9 });
+    H(hull, { c: '#8b5c3d', d: 0.8, a: 12 }); H(flag, { c: '#c64b3d', d: 0.9, lv: 2 });
   } },
   mond: { w: 110, h: 110, kind: 'sky', anchor: 'center', sky: 0.9, f(m) {
     const o = ell(0, 0, 40, 40, { a0: 1.2, a1: TAU - 1.2 }), i = ell(22, 0, 38, 38, { a0: 1.768, a1: TAU - 1.768 }).reverse();
     const c = o.concat(i.slice(1)); c[c.length - 1] = c[0].slice(); m.S(c, { w: 1.05 });
+    m.S(ell(-26, -6, 4.5, 4.5), { w: 0.45, lv: 3 }); m.S(ell(-20, 16, 3, 3), { w: 0.45, lv: 3 }); m.S(ell(-14, -24, 2.5, 2.5), { w: 0.45, lv: 3 });
     m.H(c, { c: '#ecd27a', d: 0.8, a: 35 });
   } },
   apfel: { w: 150, h: 135, kind: 'obj', f(m) {
@@ -574,8 +643,11 @@ const MOTIFS = {
     const ap = [[0, -92], [-22, -100], [-48, -92], [-62, -62], [-58, -25], [-40, -4], [-18, 0], [0, -6], [18, 0], [40, -4], [58, -25], [62, -62], [48, -92], [22, -100], [0, -92]];
     S(ap, { w: 1.1 }); S([[0, -92], [2, -110], [8, -122]], { w: 1 });
     const leaf = [[5, -108], [22, -124], [44, -122], [26, -106], [5, -108]]; S(leaf, { w: 0.85 });
-    S([[-42, -72], [-46, -56], [-43, -42]], { w: 0.6 });
+    S([[-42, -72], [-46, -56], [-43, -42]], { w: 0.6, lv: 2 });
+    S([[7, -109], [36, -119]], { w: 0.45, lv: 3 });
+    for (const [x, y] of [[-20, -60], [10, -40], [30, -70], [-30, -30], [15, -78]]) S(ell(x, y, 1.2, 1.2), { w: 0.45, lv: 3 });
     H([[30, -8], [52, -22], [60, -54], [50, -46], [38, -24]], { a: 120, d: 0.4 });
+    H([[-6, -90], [6, -90], [4, -80], [-4, -80]], { a: 90, d: 0.5, lv: 3 });
     H(ap, { c: m.pick(['#c9443b', '#8db04b']), d: 0.8, a: 30 }); H(leaf, { c: '#6e9a4e', d: 0.75 });
     if (!m.ground) S([[-86, 1], [92, 1]], { w: 0.75 });
   } },
@@ -583,17 +655,21 @@ const MOTIFS = {
     const { S, H } = m;
     const rim = ell(0, -112, 56, 12, { a0: Math.PI }); S(rim, { w: 1.05 });
     const side = [[-56, -112], [-52, -50], [-42, -14], [-22, 0], [22, 0], [42, -14], [52, -50], [56, -112]]; S(side, { w: 1.1 });
-    S([[53, -94], [76, -98], [88, -78], [80, -52], [49, -44]]); S([[52, -82], [70, -84], [76, -70], [70, -58], [50, -54]], { w: 0.85 });
-    const cof = ell(0, -110, 46, 7.5); S(cof, { w: 0.7 }); H(cof, { a: 8, d: 0.6 });
-    S([[-14, -132], [-22, -148], [-12, -166], [-20, -186]], { w: 0.65 }); S([[12, -136], [4, -152], [14, -170], [6, -188]], { w: 0.65 });
+    S([[53, -94], [76, -98], [88, -78], [80, -52], [49, -44]]); S([[52, -82], [70, -84], [76, -70], [70, -58], [50, -54]], { w: 0.85, lv: 2 });
+    const cof = ell(0, -110, 46, 7.5); S(cof, { w: 0.7, lv: 2 }); H(cof, { a: 8, d: 0.6 });
+    S([[-14, -132], [-22, -148], [-12, -166], [-20, -186]], { w: 0.65, lv: 2 }); S([[12, -136], [4, -152], [14, -170], [6, -188]], { w: 0.65, lv: 2 });
+    S([[-44, -96], [-42, -62], [-36, -32]], { w: 0.45, lv: 3 });
     if (!m.ground) S([[-100, 1], [115, 1]], { w: 0.75 });
     H([[24, -100], [50, -104], [50, -52], [40, -18], [22, -4], [34, -40]], { a: 100, d: 0.3 });
+    H([[56, -90], [76, -94], [84, -78], [78, -58], [72, -66], [70, -82]], { a: 60, d: 0.3, lv: 3 });
     H(side.concat(ell(0, -112, 56, 12, { a0: 0, a1: Math.PI })), { c: '#5d8eb6', d: 0.7, a: 75 }); H(cof, { c: '#6b4a32', d: 0.9 });
   } },
   stern: { w: 92, h: 88, kind: 'sky', anchor: 'center', sky: 0.6, f(m) {
     const pts = [], R = 42, r = 18, o = -Math.PI / 2 + m.j(0.1);
     for (let i = 0; i <= 10; i++) { const a = o + i * Math.PI / 5, rr = i % 2 ? r : R; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
-    pts[10] = pts[0].slice(); m.S(pts, { w: 1 }); m.H(pts, { c: '#efc94c', d: 0.8, a: 25 });
+    pts[10] = pts[0].slice(); m.S(pts, { w: 1 });
+    m.H([[0, 0]].concat(pts.slice(0, 6)), { a: 60, d: 0.3, lv: 3 });
+    m.H(pts, { c: '#efc94c', d: 0.8, a: 25 });
   } },
 };
 
@@ -637,26 +713,33 @@ function parseRequest(text) {
   return out;
 }
 
-function motifCtx(ox, oy, s, rnd, flip, ground) {
+// n = Stufe (1 Leicht, 2 Mittel, 3 Schwer). Striche mit lv > n fallen weg; graue Schatten gibt es erst ab Mittel,
+// außer ganz dunklen Flächen (Pupillen, Nase). Die Zufallsfolge bleibt in jeder Stufe gleich.
+function motifCtx(ox, oy, s, rnd, flip, ground, n = 2) {
   const items = [], fx = flip ? -1 : 1;
   const T = p => [Math.round((ox + p[0] * s * fx) * 10) / 10, Math.round((oy + p[1] * s) * 10) / 10];
   const mapP = p => (Array.isArray(p[0]) && Array.isArray(p[0][0])) ? p.map(r => r.map(T)) : p.map(T);
   return {
-    items, rnd, ground,
+    items, rnd, ground, n,
     j: a => (rnd() * 2 - 1) * a,
     pick: arr => arr[Math.floor(rnd() * arr.length)],
-    S: (pts, o = {}) => { items.push({ t: 's', p: pts.map(T), w: o.w || 1 }); return pts; },
-    H: (pts, o = {}) => { const a = o.a ?? 45; const it = { t: 'h', p: mapP(pts), a: flip ? 180 - a : a, d: o.d ?? 0.4 }; if (o.c) it.c = o.c; items.push(it); },
+    S: (pts, o = {}) => { if ((o.lv || 1) <= n) items.push({ t: 's', p: pts.map(T), w: o.w || 1 }); return pts; },
+    H: (pts, o = {}) => {
+      if ((o.lv || 1) > n) return;
+      let d = o.d ?? 0.4;
+      if (!o.c) { if (n === 1 && d < 0.9) return; if (n === 3) d = Math.min(0.9, d + 0.1); }
+      const a = o.a ?? 45, it = { t: 'h', p: mapP(pts), a: flip ? 180 - a : a, d }; if (o.c) it.c = o.c; items.push(it);
+    },
   };
 }
 
-function composeScene(text, seed) {
+function composeScene(text, seed, n = 2) {
   const req = parseRequest(text); if (!req.length) return null;
   const rnd = rng(seed), j = a => (rnd() * 2 - 1) * a;
   let main = [], sky = [];
   for (const r of req) for (let c = 0; c < r.count; c++) (MOTIFS[r.key].kind === 'sky' ? sky : main).push(r.key);
   main = main.slice(0, 6); sky = sky.slice(0, 5);
-  if (!main.length && sky.length > 1) return { items: scatterSky(sky, rnd), title: titleOf(text) };
+  if (!main.length && sky.length > 1) return { items: scatterSky(sky, rnd, n), title: titleOf(text) };
   const alone = !main.length; if (alone) { main = sky; sky = []; }
   const ground = main.some(k => MOTIFS[k].kind === 'land') ? 'land' : main.includes('boot') ? 'water' : null;
   const gap = 34, tw = main.reduce((a, k) => a + MOTIFS[k].w, 0) + gap * (main.length - 1);
@@ -669,19 +752,19 @@ function composeScene(text, seed) {
   for (const k of main) {
     const M = MOTIFS[k], cx = x + M.w * s / 2 + j(6);
     const oy = M.anchor === 'center' ? base - M.h * s / 2 + j(alone ? 30 : 0) : base + j(2);
-    const ctx = motifCtx(cx, oy, s * (1 + j(0.05)), rnd, (k === 'katze' || k === 'hund' || k === 'auto' || k === 'fisch' || k === 'boot') && rnd() < 0.5, ground);
+    const ctx = motifCtx(cx, oy, s * (1 + j(0.05)), rnd, (k === 'katze' || k === 'hund' || k === 'auto' || k === 'fisch' || k === 'boot') && rnd() < 0.5, ground, n);
     M.f(ctx); items.push(...ctx.items);
     x += (M.w + gap) * s;
   }
   if (ground === 'land') {
     const pts = []; for (let gx = 50; gx <= 950; gx += 90 + j(20)) pts.push([gx, base + 1 + j(2.5)]);
     pts.push([950, base + j(2)]); items.push({ t: 's', p: pts, w: 1 });
-    for (let t = 0; t < 5; t++) {
+    for (let t = 0; t < [2, 5, 10][n - 1]; t++) {
       const gx = 70 + rnd() * 860, gy = base + 1;
       items.push({ t: 's', p: [[gx, gy], [gx - 3, gy - 9 - rnd() * 4]], w: 0.55 }, { t: 's', p: [[gx + 4, gy], [gx + 6, gy - 8 - rnd() * 4]], w: 0.55 });
     }
   } else if (ground === 'water') {
-    for (const [y0, x0, x1] of [[base + 8, 60, 940], [base + 26, 140, 860], [base + 44, 260, 740]]) {
+    for (const [y0, x0, x1] of [[base + 8, 60, 940], [base + 26, 140, 860], [base + 44, 260, 740]].slice(0, n === 1 ? 1 : 3)) {
       const pts = []; let i = 0; for (let gx = x0; gx <= x1; gx += 20, i++) pts.push([gx, y0 + (i % 2 ? -4 : 4)]);
       items.push({ t: 's', p: pts, w: 0.8 });
     }
@@ -692,27 +775,34 @@ function composeScene(text, seed) {
     let si = (k === 'sonne' || k === 'mond') && !used.has(0) ? 0 : [1, 2, 3, 4, 0].find(i => !used.has(i));
     if (si === undefined) break; used.add(si);
     const ss2 = clamp(s, 1, 1.4) * M.sky * (1 + j(0.1));
-    const ctx = motifCtx(slots[si][0] + j(25), slots[si][1] + j(12), ss2, rnd, rnd() < 0.5, ground);
+    const ctx = motifCtx(slots[si][0] + j(25), slots[si][1] + j(12), ss2, rnd, rnd() < 0.5, ground, n);
     M.f(ctx); items.push(...ctx.items);
   }
   return { items, title: titleOf(text) };
 }
 function titleOf(text) { const t = text.trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
-function scatterSky(keys, rnd) {
+function scatterSky(keys, rnd, n) {
   const j = a => (rnd() * 2 - 1) * a, items = [];
   const spots = [[640, 300], [250, 190], [830, 160], [400, 540], [790, 570]];
   const order = keys.slice().sort((a, b) => (b === 'mond' || b === 'sonne') - (a === 'mond' || a === 'sonne'));
   order.forEach((k, i) => {
     const M = MOTIFS[k], big = k === 'mond' || k === 'sonne' || k === 'wolke', sc = (big ? 2.4 : 1.3) * (1 + j(0.12));
-    const ctx = motifCtx(spots[i][0] + j(30), spots[i][1] + j(25), sc, rnd, rnd() < 0.5, null);
+    const ctx = motifCtx(spots[i][0] + j(30), spots[i][1] + j(25), sc, rnd, rnd() < 0.5, null, n);
     M.f(ctx); items.push(...ctx.items);
   });
   return items;
 }
 
 /* ---------- Claude ---------- */
-function buildPrompt(text, color) {
-  return `You are the hand of a drawing app. Sketch the subject below on paper with a pencil, the way an ordinary person who draws reasonably well would: clear simple outlines, believable proportions, a few telling details and a little shading. Keep it calm and natural: no cartoon exaggeration (no huge eyes or heads), no ornaments, no dramatic effects, not photorealistic, no text or letters, no frame.
+// Gleicher Text wie in functions/api/zeichnen.js – bei Änderungen beide anpassen.
+const STUFEN = {
+  leicht: { style: 'the way a beginner would in a quick, simple sketch: only the essential outlines and simple shapes, no small details and no shading. It may look plain, but it must be clearly recognisable', strokes: '8-30', areas: 0 },
+  mittel: { style: 'the way an ordinary person who draws reasonably well would: clear simple outlines, believable proportions, a few telling details and a little shading', strokes: '20-90', areas: 8 },
+  schwer: { style: 'the way an experienced hobby artist would in a careful sketch: accurate proportions, more details and surface textures (fur, bark, bricks, wood grain, folds) drawn with short light strokes, and considered shading that gives the subject volume', strokes: '70-200', areas: 16 },
+};
+function buildPrompt(text, color, level) {
+  const L = STUFEN[level] || STUFEN.mittel;
+  return `You are the hand of a drawing app. Sketch the subject below on paper with a pencil, ${L.style}. Keep it calm and natural: no cartoon exaggeration (no huge eyes or heads), no ornaments, no dramatic effects, not photorealistic, no text or letters, no frame.
 
 Subject (the user's words, usually German): ${JSON.stringify(text)}
 
@@ -727,15 +817,18 @@ Then the pencil strokes, in the order a person would draw them (big shapes first
 - The app smooths the points into a curve. A turn sharper than about 55 degrees between neighbouring segments stays a corner; gentler turns become smooth curves. So give round shapes enough points (a circle 12-16) and straight edges only their corners.
 - 2-30 points per stroke, about 8-40 units apart. A closed shape repeats its first point at the end.
 - Optional "w": line weight from 0.6 (fine detail) to 1.4 (strong outline); default 1.
-- Use 20-90 strokes.
-
-Then up to 8 shaded areas, only for real shadows or dark parts:
+- Use ${L.strokes} strokes.
+${L.areas ? `
+Then up to ${L.areas} shaded areas, only for real shadows or dark parts:
 {"h":[[x,y],...],"a":45,"d":0.4}
 - "h" is the outline polygon of the area, "a" the hatching direction in degrees (0 horizontal, 45 rising to the right, 90 vertical, 135 falling to the right), "d" the darkness from 0.2 (light) to 1 (dark).
-${color ? `
+` : `
+No grey pencil shading: outlines only.
+`}${color ? `
 This is a coloured-pencil drawing. Outlines stay pencil grey. After the outlines, colour in the areas with coloured pencils, one line per area:
 {"h":[[x,y],...],"a":30,"d":0.7,"c":"#rrggbb"}
-- Natural, slightly muted colours, like real coloured pencils. Each area gets its own polygon that follows the outlines you drew. Leave white things uncoloured.
+${L.areas ? '' : `- "h" is the outline polygon of the area, "a" the hatching direction in degrees (0 horizontal, 45 rising to the right, 90 vertical, 135 falling to the right), "d" how strongly it is coloured, from 0.2 to 1.
+`}- Natural, slightly muted colours, like real coloured pencils. Each area gets its own polygon that follows the outlines you drew. Leave white things uncoloured.
 ` : ''}
 Every line must be one complete, valid JSON object.`;
 }
@@ -754,11 +847,11 @@ function parseLine(line) {
 }
 
 // Artifact: Claude direkt über window.claude; eigene Website: Serverfunktion /api/zeichnen
-async function streamDrawing(text, color, opts) {
-  if (sample) return sample(buildPrompt(text, color), opts);
+async function streamDrawing(text, color, level, opts) {
+  if (sample) return sample(buildPrompt(text, color, level), opts);
   let res;
   try {
-    res = await fetch('api/zeichnen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ motiv: text, bunt: color }), signal: opts.signal });
+    res = await fetch('api/zeichnen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ motiv: text, bunt: color, stufe: level }), signal: opts.signal });
   } catch (e) { throw { code: opts.signal.aborted ? 'cancelled' : 'upstream_error' }; }
   if (!res.ok) { let code = 'upstream_error'; try { code = (await res.json()).code || code; } catch (e) {} throw { code }; }
   const reader = res.body.getReader(), dec = new TextDecoder(); let all = '';
@@ -774,7 +867,7 @@ async function streamDrawing(text, color, opts) {
 /* ---------- Zustand & Leinwände ---------- */
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const S = {
-  items: [], paths: [], idx: 0, seed: 1, style: 'HB', tempo: 1, title: '', prompt: '', src: 'lib', save: false,
+  items: [], paths: [], idx: 0, seed: 1, style: 'HB', level: 'mittel', drawLevel: 'mittel', tempo: 1, title: '', prompt: '', src: 'lib', save: false,
   phase: 'idle', prog: 0, t: 0, liftT: 0, liftDur: 0, from: null, to: null, lastEnd: null, remLen: 0,
   busy: false, thinking: false, streaming: false, skip: false, ctl: null, run: 0, t0: 0, raf: 0, lastTs: 0, clock: 0,
 };
@@ -825,9 +918,9 @@ function drawPencil(x, y, lift) {
 /* ---------- Animation ---------- */
 function addItems(items) {
   const start = S.items.length;
-  for (let i = 0; i < items.length && S.items.length < 400; i++) {
+  for (let i = 0; i < items.length && S.items.length < 500; i++) {
     const it = items[i]; S.items.push(it);
-    const ps = itemPaths(it, start + i, S.seed, S.style);
+    const ps = itemPaths(it, start + i, S.seed, S.style, S.drawLevel);
     for (const P of ps) { S.paths.push(P); S.remLen += P.L; }
   }
   kick();
@@ -886,10 +979,10 @@ function updateStatus() {
 }
 
 /* ---------- Ablauf ---------- */
-function startDrawing({ title, prompt, src, seed, save }) {
+function startDrawing({ title, prompt, src, seed, save, level = S.level }) {
   if (S.ctl) { try { S.ctl.abort(); } catch (e) {} S.ctl = null; }
   S.run++;
-  Object.assign(S, { items: [], paths: [], idx: 0, phase: 'idle', prog: 0, remLen: 0, lastEnd: null, seed, title, prompt, src, save, busy: true, thinking: false, streaming: false, skip: reduced, t0: performance.now() });
+  Object.assign(S, { items: [], paths: [], idx: 0, phase: 'idle', prog: 0, remLen: 0, lastEnd: null, seed, title, prompt, src, save, drawLevel: level, busy: true, thinking: false, streaming: false, skip: reduced, t0: performance.now() });
   pctx.setTransform(1, 0, 0, 1, 0, 0); redrawCommitted();
   setCaption(); setBusyUI(); toast('');
 }
@@ -901,7 +994,7 @@ function finish() {
   if (S.save && S.items.length) addHistory();
 }
 function drawFromLibrary(text, opts = {}) {
-  const seed = opts.seed ?? randSeed(), scene = composeScene(text, seed);
+  const seed = opts.seed ?? randSeed(), scene = composeScene(text, seed, lvOf(S.level).n);
   if (!scene) { toast(`Das kann ich ohne Claude noch nicht zeichnen. Ich kenne: ${KNOWN}.`); return false; }
   startDrawing({ title: scene.title, prompt: text, src: 'lib', seed, save: opts.save !== false });
   if (opts.instant) S.skip = true;
@@ -944,7 +1037,7 @@ async function drawWithClaude(text, fresh) {
   try {
     const opts = { signal: ctl.signal, modelTier: 'default', onText: ({ delta }) => { if (S.run === my) eat(delta); } };
     if (fresh) opts.cache = false;
-    await streamDrawing(text, S.style === 'bunt', opts);
+    await streamDrawing(text, S.style === 'bunt', S.level, opts);
     if (S.run !== my) return;
     if (pending.trim()) handle(pending);
     if (serverError) throw { code: serverError };
@@ -967,7 +1060,7 @@ function toast(t) { $('toast').textContent = t; }
 function setCaption() {
   $('caption').textContent = S.title || '…';
   const strokes = S.items.filter(i => i.t === 's').length;
-  $('meta').textContent = (PENS[S.style] || PENS.HB).label + (strokes ? ` · ${strokes} ${strokes === 1 ? 'Strich' : 'Striche'}` : '') + (S.src === 'claude' ? ' · von Claude' : '');
+  $('meta').textContent = (PENS[S.style] || PENS.HB).label + ' · ' + lvOf(S.drawLevel).label + (strokes ? ` · ${strokes} ${strokes === 1 ? 'Strich' : 'Striche'}` : '') + (S.src === 'claude' ? ' · von Claude' : '');
 }
 function setBusyUI() {
   ui.stop.hidden = !(S.busy && (S.streaming || S.thinking));
@@ -975,7 +1068,7 @@ function setBusyUI() {
   ui.again.hidden = S.busy; ui.save.hidden = S.busy || (hasHost && claudeReady && !downloads);
   ui.again.disabled = !S.prompt || (S.src === 'claude' && !canAI());
   ui.save.disabled = !S.items.length;
-  document.querySelectorAll('input[name=pen]').forEach(r => r.disabled = S.busy);
+  document.querySelectorAll('input[name=pen], input[name=lv]').forEach(r => r.disabled = S.busy);
 }
 function updateModeNote() {
   $('modeNote').textContent = canAI()
@@ -1008,10 +1101,18 @@ ui.again.addEventListener('click', () => {
 });
 document.querySelectorAll('input[name=pen]').forEach(r => r.addEventListener('change', () => {
   if (!r.checked) return; S.style = r.value; try { localStorage.setItem('skizzenblock-pen', r.value); } catch (e) {}
-  if (!S.busy) { S.paths = buildPaths(S.items, S.seed, S.style); S.idx = S.paths.length; redrawCommitted(); }
+  if (!S.busy) { S.paths = buildPaths(S.items, S.seed, S.style, S.drawLevel); S.idx = S.paths.length; redrawCommitted(); }
   setCaption();
 }));
+function setLevel(v) { S.level = LEVELS[v] ? v : 'mittel'; const el = document.querySelector(`input[name=lv][value="${S.level}"]`); if (el) el.checked = true; }
+document.querySelectorAll('input[name=lv]').forEach(r => r.addEventListener('change', () => {
+  if (!r.checked) return; S.level = r.value; try { localStorage.setItem('skizzenblock-stufe', r.value); } catch (e) {}
+  if (S.busy || !S.prompt || S.drawLevel === S.level) return;
+  if (S.src === 'lib') drawFromLibrary(S.prompt, { seed: S.seed, save: false });
+  else { toast('Tipp auf „Neue Version“, damit Claude es in dieser Stufe zeichnet.'); }
+}));
 document.querySelectorAll('input[name=tempo]').forEach(r => r.addEventListener('change', () => { if (r.checked) S.tempo = +r.value; }));
+try { const v = localStorage.getItem('skizzenblock-stufe'); if (v) setLevel(v); } catch (e) {}
 try { const p = localStorage.getItem('skizzenblock-pen'); const el = p && document.querySelector(`input[name=pen][value="${p}"]`); if (el) { el.checked = true; S.style = p; } } catch (e) {}
 
 function fileName() { return (S.title || 'Skizze').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) + '.png'; }
@@ -1045,13 +1146,13 @@ function storeHist(list) {
 }
 function addHistory() {
   const list = loadHist();
-  list.unshift({ id: Date.now(), title: S.title, prompt: S.prompt, src: S.src, seed: S.seed, items: S.items });
+  list.unshift({ id: Date.now(), title: S.title, prompt: S.prompt, src: S.src, seed: S.seed, level: S.drawLevel, items: S.items });
   storeHist(list.slice(0, 12)); renderHist();
 }
 function renderThumb(canvas, e) {
   canvas.width = 320; canvas.height = 240; const x = canvas.getContext('2d'); x._k = 0.32;
   x.fillStyle = PAPER; x.fillRect(0, 0, 320, 240); x.setTransform(0.32, 0, 0, 0.32, 0, 0);
-  for (const P of buildPaths(e.items, e.seed, S.style)) fillPath(x, P, P.L);
+  for (const P of buildPaths(e.items, e.seed, S.style, e.level)) fillPath(x, P, P.L);
 }
 function renderHist() {
   const list = loadHist(), box = $('hist'); box.textContent = '';
@@ -1062,7 +1163,7 @@ function renderHist() {
     const s = document.createElement('span'); s.textContent = e.title || 'Skizze';
     b.append(c, s); box.append(b);
     b.addEventListener('click', () => {
-      startDrawing({ title: e.title, prompt: e.prompt, src: e.src, seed: e.seed, save: false });
+      startDrawing({ title: e.title, prompt: e.prompt, src: e.src, seed: e.seed, save: false, level: LEVELS[e.level] ? e.level : 'mittel' });
       S.skip = true; addItems(e.items || []); window.scrollTo({ top: desk.offsetTop - 12, behavior: reduced ? 'auto' : 'smooth' });
     });
     setTimeout(() => { try { renderThumb(c, e); } catch (err) {} }, 30 * i);
