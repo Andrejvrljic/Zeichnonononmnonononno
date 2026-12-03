@@ -11,6 +11,13 @@ Eine kleine Zeichen-App: Du schreibst, was du sehen willst, und ein Bleistift ze
 
 Jeder Push auf GitHub aktualisiert beide Seiten automatisch.
 
+## GitHub Pages einschalten (einmalig, 1 Minute)
+
+1. Im Repo auf GitHub: **Settings** → **Pages**.
+2. **Source:** *Deploy from a branch*.
+3. **Branch:** `claude/magical-hawking-w5cu7p`, Ordner **/docs** → **Save**.
+4. Nach 1–2 Minuten ist die Seite unter https://andrejvrljic.github.io/zeichnonononmnonononno/ erreichbar.
+
 ## Cloudflare Pages einrichten (einmalig, ca. 5 Minuten)
 
 1. Bei https://dash.cloudflare.com anmelden (kostenloses Konto reicht).
